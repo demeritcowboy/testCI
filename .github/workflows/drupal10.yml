@@ -2,7 +2,7 @@ name: Drupal 10 install
 on:
   schedule:
     # Run daily at 06:13 GMT
-    - cron: '13 06 * * *'
+    # - cron: '13 06 * * *'
   workflow_dispatch:
     branches:
       - main
