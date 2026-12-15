@@ -1,6 +1,6 @@
 name: Drupal 11 install
 on:
-#  schedule:
+  schedule:
     # Run daily at 06:13 GMT
     - cron: '13 06 * * *'
   workflow_dispatch:
