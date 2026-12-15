@@ -2,7 +2,7 @@ name: Drupal 11 install
 on:
 #  schedule:
     # Run daily at 06:13 GMT
-#    - cron: '13 06 * * *'
+    - cron: '13 06 * * *'
   workflow_dispatch:
     branches:
       - main
@@ -14,7 +14,7 @@ jobs:
     name: Drupal 11
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.4
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: yes
           MYSQL_DATABASE: db
@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: shivammathur/setup-php@v2
         with:
-            php-version: 8.3
+            php-version: 8.4
             extensions: dom, curl, libxml, mbstring, zip, pdo, mysql, pdo_mysql, bcmath, soap, intl, gd, exif, iconv
             coverage: none
             tools: composer:v2
@@ -47,11 +47,14 @@ jobs:
           cd drupal11
           composer config extra.enable-patching true
           composer config extra.compile-mode all
+          composer config 'preferred-install.civicrm/*' 'source'
+          # one of two evils - core decided to limit phpspreadsheet since it still needs to support php 8.1, and then patch it for the security issues, but it means it triggers these audit failures and then refuses to download.
+          composer config --json audit.ignore '{"PKSA-r15m-kszr-8n8q":"manually patched","PKSA-dxd5-wy68-pq29":"manually patched","PKSA-96jv-mtjg-g2v8":"manually patched","PKSA-zb3c-6qhx-m249":"manually patched","PKSA-2q83-1815-s24b":"temp allow tcpdf"}'
           composer config --no-interaction --no-plugins allow-plugins.civicrm/composer-compile-plugin true
           composer config --no-interaction --no-plugins allow-plugins.civicrm/composer-downloads-plugin true
           composer config --no-interaction --no-plugins allow-plugins.civicrm/civicrm-asset-plugin true
           composer config --no-interaction --no-plugins allow-plugins.cweagans/composer-patches true
-          composer require drush/drush drupal/core-dev:'^11'
+          composer require drush/drush phpunit/phpunit:'^9'
           composer require --update-with-dependencies civicrm/civicrm-{core,packages,drupal-8}:$CIVIVER civicrm/civicrm-asset-plugin:'~1.1'
       - name: Install translations
         # some unit tests fail without it
@@ -85,6 +88,11 @@ jobs:
           cd /home/runner/drupal11
           ./vendor/drush/drush/drush -y -l http://civi.localhost site-install standard --db-url='mysql://root:@127.0.0.1:${{ job.services.mysql.ports[3306] }}/db' --site-name=TestCivi --account-pass=admin
           chmod +w web/sites/default
+#      - name: Apply core PR
+#        run: |
+#          cd /home/runner/drupal11/vendor/civicrm/civicrm-core
+#          curl -L -o patch.diff https://github.com/civicrm/civicrm-core/pull/27162.diff
+#          git apply patch.diff
       - name: Install CiviCRM
         run: |
           cd /home/runner/drupal11
@@ -92,11 +100,6 @@ jobs:
           cd web/sites/default
           echo 'define("CIVICRM_MAIL_LOG", "/home/runner/drupal11/web/sites/default/files/civicrm/ConfigAndLog/mail.log");' >> civicrm.settings.php
           tail civicrm.settings.php
-#      - name: Apply core PR
-#        run: |
-#          cd /home/runner/drupal11/vendor/civicrm/civicrm-core
-#          curl -L -o patch.diff https://github.com/civicrm/civicrm-core/pull/27162.diff
-#          git apply patch.diff
       - name: Add adhoc tests
         run: |
           cd /home/runner/drupal11/vendor/civicrm/civicrm-core/tests/phpunit/CRM
@@ -104,10 +107,10 @@ jobs:
           cd Aaa
           curl -L -o AdhocTest.php https://raw.githubusercontent.com/demeritcowboy/testCI/main/adhoctests.php
       - name: Run PHPUnit
-        if: false
         run: |
           export PATH=$PATH:$GITHUB_WORKSPACE/civicrm-cv/bin
           cd /home/runner/drupal11
+          touch ~/.cv.json
           cv vars:fill
           sed -i -e 's#dbUser:dbPass@dbHost/dbName#root:@127.0.0.1:${{ job.services.mysql.ports[3306] }}/db#' ~/.cv.json
           export CIVICRM_UF=UnitTests
@@ -115,8 +118,11 @@ jobs:
           cv ev 'echo "Smarty version is: " . CRM_Core_Smarty::singleton()->getVersion() . "\n";'
           cd vendor/civicrm/civicrm-core
           # TODO make a smarter regex - the goal is all the C's but exclude CRM_Core_Payment ones
-          #../../bin/phpunit --filter '^(CRM_A|CRM_B|CRM_Campaign|CRM_Case|CRM_Contact|CRM_Contribute|CRM_Core_[A-OQ-Z]|CRM_Custom|CRM_D|CRM_[E-Z])' tests/phpunit/CRM
-          ../../bin/phpunit --filter '^(CRM_A|CRM_B|CRM_Campaign|CRM_Case|CRM_Contact|CRM_Contribute|CRM_Core_[A-OQ-Z]|CRM_Custom)' tests/phpunit/CRM
-          #../../bin/phpunit --filter '^CRM_Contact_Page' tests/phpunit/CRM         
-          #../../bin/phpunit tests/phpunit/Civi
+          export HADFAIL="0"
+          ../../bin/phpunit --filter '^(CRM_A|CRM_B|CRM_Campaign|CRM_Case|CRM_Contact)' tests/phpunit/CRM || HADFAIL="1"
+          ../../bin/phpunit --filter '^CRM_Contribute' tests/phpunit/CRM || HADFAIL="1"
+          ../../bin/phpunit --filter '^(CRM_Core_[A-OQ-Z]|CRM_Core_Page|CRM_Core_Pseudo|CRM_Custom)' tests/phpunit/CRM || HADFAIL="1"
+          if [ "$HADFAIL" == "1" ]; then
+            /bin/false
+          fi
           # tail -30 /home/runner/drupal11/web/sites/default/files/civicrm/ConfigAndLog/mail.log
