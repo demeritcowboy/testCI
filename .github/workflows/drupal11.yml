@@ -86,7 +86,7 @@ jobs:
       - name: Install Drupal
         run: |
           cd /home/runner/drupal11
-          ./vendor/drush/drush/drush -y -l http://civi.localhost site-install standard --db-url='mysql://root:@127.0.0.1:${{ job.services.mysql.ports[3306] }}/db' --site-name=TestCivi --account-pass=admin
+          ./vendor/bin/dr -y -l http://civi.localhost site-install standard --db-url='mysql://root:@127.0.0.1:${{ job.services.mysql.ports[3306] }}/db' --site-name=TestCivi --account-pass=admin
           chmod +w web/sites/default
 #      - name: Apply core PR
 #        run: |
