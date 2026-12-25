@@ -54,7 +54,7 @@ jobs:
           composer config --no-interaction --no-plugins allow-plugins.civicrm/composer-downloads-plugin true
           composer config --no-interaction --no-plugins allow-plugins.civicrm/civicrm-asset-plugin true
           composer config --no-interaction --no-plugins allow-plugins.cweagans/composer-patches true
-          composer require -W drush/drush phpunit/phpunit:'^9'
+          composer require -W drush/drush:'<15' phpunit/phpunit:'^9'
           composer require --update-with-dependencies civicrm/civicrm-{core,packages,drupal-8}:$CIVIVER civicrm/civicrm-asset-plugin:'~1.1'
       - name: Install translations
         # some unit tests fail without it
@@ -86,7 +86,7 @@ jobs:
       - name: Install Drupal
         run: |
           cd /home/runner/drupal11
-          ./vendor/bin/dr -y -l http://civi.localhost site-install standard --db-url='mysql://root:@127.0.0.1:${{ job.services.mysql.ports[3306] }}/db' --site-name=TestCivi --account-pass=admin
+          ./vendor/bin/drush -y -l http://civi.localhost site-install standard --db-url='mysql://root:@127.0.0.1:${{ job.services.mysql.ports[3306] }}/db' --site-name=TestCivi --account-pass=admin
           chmod +w web/sites/default
 #      - name: Apply core PR
 #        run: |
